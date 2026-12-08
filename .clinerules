@@ -1,7 +1,10 @@
 # Projektregeln: Reines 16-Bit MS-DOS Projekt
 - Zielplattform: Ausschließlich MS-DOS 6.00 (16-Bit Real Mode). Kein Windows-, Win32- oder POSIX-Code.
-- Compiler: Open Watcom V2 (C89, 16-Bit Target `-bt=dos`, Large Memory Model `-ml`).
+- Compiler: Open Watcom V2 (strenges C89, 16-Bit Target `-bt=dos`, Large Memory Model `-ml`, installiert unter `d:\watcom`).
+- Strenges C89 einhalten: Deklariere ALLE lokalen Variablen immer ganz am Anfang eines Blocks `{ ... }` (niemals mitten im Code nach einer Anweisung!). Nutze nur `/* ... */` Kommentare und die Typen `u8`, `u16`, `u32` aus `INCLUDE\kdskcpy.h` (kein `stdint.h` oder `stdbool.h`).
 - Dateinamen: Strikt 8.3-Format einhalten (maximal 8 Zeichen Name + 3 Zeichen Endung, Großbuchstaben).
-- Speicher & Datentypen: Beachte, dass `int` 16 Bit (2 Bytes, -32768 bis 32767) groß ist. Nutze `long` oder `unsigned long` für Dateigrößen und Zähler.
+- Speicher & Datentypen: Beachte, dass `int` 16 Bit (2 Bytes, -32768 bis 32767) groß ist. Nutze `long` oder `u32` für Dateigrößen und Zähler.
 - Halte Dateien modular und kompakt (unter 300 Zeilen pro C-Datei).
 - Das Terminal läuft unter Windows PowerShell (nicht DOS/CMD). Verwende NIEMALS `md` oder `mkdir` mit Leerzeichen, sondern erstelle Dateien direkt über `write_to_file` (Unterordner werden dabei automatisch angelegt).
+- Nutze zum Ändern bestehender Dateien IMMER `write_to_file` (komplettes Überschreiben der Datei) und NIEMALS `replace_in_file`.
+- Schreibe NIEMALS `<think>` oder `</think>` Tags in Dateien.

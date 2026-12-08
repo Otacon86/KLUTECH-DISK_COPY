@@ -1,41 +1,117 @@
-#include <dos.h>
-#include <sys/bios.h>
+#include "kdskcpy.h"
 
-// XMS Memory Management
-void init_xms(void) {
-    union REGS regs;
-    struct SREGS sregs;
+#pragma pack(push, 1)
+typedef struct {
+    u32 length;
+    u16 src_handle;
+    u32 src_offset;
+    u16 dst_handle;
+    u32 dst_offset;
+} XMS_MOVE;
+#pragma pack(pop)
 
-    // Check XMS support
-    regs.h.ah = 0x4F;
-    regs.h.al = 0x01;
-    int86(0x2F, &regs, &regs);
+static void (far *xms_entry)(void) = NULL;
+static XMS_MOVE xms_pkt;
 
-    if (regs.h.al != 0x00) {
-        // XMS available
-        regs.h.ah = 0x4F;
-        regs.h.al = 0x02;
-        regs.x.dx = 0x1000; // Request 4KB
-        int86(0x2F, &regs, &regs);
+/* Interner Helfer: ruft den XMS-Treiber (HIMEM.SYS) direkt auf */
+static u16 XMS_Call(u8 func, u16 dx_val, void far *ds_si_ptr, u16 *out_dx)
+{
+    u16 res_ax;
+    u16 res_dx;
+    u16 seg_ds;
+    u16 off_si;
+    void (far *fn)(void);
 
-        // Reserve memory
-        regs.h.ah = 0x4F;
-        regs.h.al = 0x03;
-        regs.x.dx = 0x1000;
-        regs.x.si = 0x1000;
-        int86(0x2F, &regs, &regs);
+    fn = xms_entry;
+    res_ax = (u16)func << 8;
+    res_dx = dx_val;
+    seg_ds = ds_si_ptr ? FP_SEG(ds_si_ptr) : 0;
+    off_si = ds_si_ptr ? FP_OFF(ds_si_ptr) : 0;
+
+    _asm {
+        push ds
+        mov ax, res_ax
+        mov dx, res_dx
+        mov si, off_si
+        mov bx, seg_ds
+        cmp bx, 0
+        je  no_ds
+        mov ds, bx
+    no_ds:
+        call dword ptr fn
+        pop ds
+        mov res_ax, ax
+        mov res_dx, dx
+    }
+
+    if (out_dx) {
+        *out_dx = res_dx;
+    }
+    return res_ax;
+}
+
+int XMS_Init(void)
+{
+    union REGS r;
+    struct SREGS sr;
+
+    r.x.ax = 0x4300;
+    int86(0x2F, &r, &r);
+    if (r.h.al != 0x80) {
+        return 0;
+    }
+
+    segread(&sr);
+    r.x.ax = 0x4310;
+    int86x(0x2F, &r, &r, &sr);
+    xms_entry = (void (far *)(void))MK_FP(sr.es, r.x.bx);
+    return 1;
+}
+
+u16 XMS_Alloc(u16 kb)
+{
+    u16 handle;
+    if (!xms_entry) {
+        return 0;
+    }
+    handle = 0;
+    if (XMS_Call(0x09, kb, NULL, &handle) != 1) {
+        return 0;
+    }
+    return handle;
+}
+
+void XMS_Free(u16 handle)
+{
+    if (xms_entry && handle) {
+        XMS_Call(0x0A, handle, NULL, NULL);
     }
 }
 
-// Memory copy between conventional and XMS
-void copy_xms_memory(void *src, void *dst, unsigned size) {
-    union REGS regs;
-    struct SREGS sregs;
+int XMS_CopyToXMS(u16 handle, u32 offset, const void far *src, u32 len)
+{
+    if (!xms_entry || !handle) {
+        return -1;
+    }
+    xms_pkt.length     = len;
+    xms_pkt.src_handle = 0;
+    xms_pkt.src_offset = ((u32)FP_SEG(src) << 16) | (u32)FP_OFF(src);
+    xms_pkt.dst_handle = handle;
+    xms_pkt.dst_offset = offset;
 
-    regs.x.dx = (unsigned)src;
-    regs.x.si = (unsigned)dst;
-    regs.x.cx = size;
-    regs.h.ah = 0x4F;
-    regs.h.al = 0x04;
-    int86(0x2F, &regs, &regs);
+    return (XMS_Call(0x0B, 0, &xms_pkt, NULL) == 1) ? 0 : -1;
+}
+
+int XMS_CopyFromXMS(void far *dst, u16 handle, u32 offset, u32 len)
+{
+    if (!xms_entry || !handle) {
+        return -1;
+    }
+    xms_pkt.length     = len;
+    xms_pkt.src_handle = handle;
+    xms_pkt.src_offset = offset;
+    xms_pkt.dst_handle = 0;
+    xms_pkt.dst_offset = ((u32)FP_SEG(dst) << 16) | (u32)FP_OFF(dst);
+
+    return (XMS_Call(0x0B, 0, &xms_pkt, NULL) == 1) ? 0 : -1;
 }

@@ -3,5 +3,11 @@
 *.err
 *.map
 *.lnk
+*.mk86
+*.img
+*.ima
 bin/
+BIN/
+obj/
+OBJ/
 build/

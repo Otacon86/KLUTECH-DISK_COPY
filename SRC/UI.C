@@ -1,43 +1,117 @@
-/* UI.C: VGA Text Mode Interface */
 #include "kdskcpy.h"
 
-// VGA Text Mode (80x25)
-#define VGA_TEXT_MODE 0xB8000000
+#define VGA_MEM ((u16 far *)MK_FP(0xB800, 0x0000))
 
-// VGACOPY Track Matrix
-#define TRACKS 80
-#define HEADS 2
-#define SECTORS 18
-#define SECTOR_SIZE 512
-
-// Initialize VGA
-void InitVGA() {
-    // Set video mode to 80x25 text
-    // ... (low-level BIOS calls)
-}
-
-// Draw menu
-void DrawMenu() {
-    uint16_t* video = (uint16_t*)VGA_TEXT_MODE;
-    for (int i = 0; i < 25; i++) {
-        for (int j = 0; j < 80; j++) {
-            video[i*80 + j] = 0x70FF; // White on Black
-        }
+static void VGA_PutChar(int x, int y, char ch, u8 attr)
+{
+    if (x >= 0 && x < 80 && y >= 0 && y < 25) {
+        VGA_MEM[y * 80 + x] = ((u16)attr << 8) | (u8)ch;
     }
-    // ... (menu drawing logic)
 }
 
-// Handle keyboard input
-void HandleInput() {
-    // Read keyboard buffer
-    // ... (keyboard handling logic)
-    switch (key) {
-        case '1': // Copy diskette
-            // ... (copy logic)
-            break;
-        case '2': // Backup as MK86
-            // ... (save logic)
-            break;
-        // ... (other menu options)
+static void VGA_PutStr(int x, int y, const char *s, u8 attr)
+{
+    while (*s && x < 80) {
+        VGA_PutChar(x++, y, *s++, attr);
+    }
+}
+
+static void VGA_Clear(u8 attr)
+{
+    int i;
+    u16 blank;
+    blank = ((u16)attr << 8) | (u8)' ';
+    for (i = 0; i < 80 * 25; i++) {
+        VGA_MEM[i] = blank;
+    }
+}
+
+void UI_InitVGA(void)
+{
+    union REGS r;
+    r.x.ax = 0x0003; /* 80x25 Textmodus */
+    int86(0x10, &r, &r);
+    VGA_Clear(0x17); /* Klassisches Blau mit hellgrauer Schrift */
+}
+
+void UI_DrawFrame(const char *status)
+{
+    int i;
+    int t;
+    char buf[81];
+
+    VGA_Clear(0x17);
+
+    /* Titelleiste */
+    for (i = 0; i < 80; i++) {
+        VGA_PutChar(i, 0, ' ', 0x70);
+    }
+    VGA_PutStr(2, 0, "KLUTECH DISK COPY v1.0 (KDSKCPY) - (c) 2026 Otacon86 [XMS/VGACOPY]", 0x70);
+
+    /* Rahmen & Spur-Matrix (Tracks 0..79) */
+    VGA_PutStr(2, 2, "Spur-Matrix (Tracks 00-79):", 0x1E);
+    VGA_PutStr(2, 4, "0        10        20        30        40        50        60        70      79", 0x1B);
+
+    VGA_PutStr(0, 5, "H0", 0x1F);
+    VGA_PutStr(0, 6, "H1", 0x1F);
+    for (t = 0; t < 80; t++) {
+        VGA_PutChar(t, 5, '.', 0x17);
+        VGA_PutChar(t, 6, '.', 0x17);
+    }
+
+    /* Legende */
+    VGA_PutStr(2, 8, "Legende:  R = Gelesen   W = Geschrieben   V = Verify OK   ! = Sektorfehler", 0x17);
+
+    /* Statuszeile */
+    for (i = 0; i < 80; i++) {
+        VGA_PutChar(i, 24, ' ', 0x70);
+    }
+    sprintf(buf, "Status: %s", status ? status : "Bereit");
+    VGA_PutStr(2, 24, buf, 0x70);
+}
+
+void UI_UpdateTrack(u8 cyl, u8 head, char state)
+{
+    u8 attr;
+
+    if (cyl >= 80 || head >= 2) {
+        return;
+    }
+
+    if (state == 'R') {
+        attr = 0x1A; /* Hellgruen auf Blau */
+    } else if (state == 'W') {
+        attr = 0x1B; /* Hellcyan auf Blau */
+    } else if (state == 'V') {
+        attr = 0x1F; /* Weiss auf Blau */
+    } else if (state == '!') {
+        attr = 0x4F; /* Weiss auf Rot */
+    } else {
+        attr = 0x17;
+    }
+
+    VGA_PutChar((int)cyl, 5 + (int)head, state, attr);
+}
+
+int UI_MainMenu(void)
+{
+    int ch;
+
+    VGA_PutStr(2, 11, "=== HAUPTMENUE ===", 0x1F);
+    VGA_PutStr(4, 13, "[1] Diskette A: ins XMS-RAM einlesen", 0x17);
+    VGA_PutStr(4, 14, "[2] XMS-Image auf Diskette A: schreiben (+ Verify)", 0x17);
+    VGA_PutStr(4, 15, "[3] XMS-Image als BACKUP.MK86 speichern", 0x17);
+    VGA_PutStr(4, 16, "[4] Image-Datei (.MK86 / .IMG / .IMA) ins XMS laden", 0x17);
+    VGA_PutStr(4, 17, "[0] Beenden", 0x17);
+    VGA_PutStr(2, 19, "Auswahl: ", 0x1E);
+
+    for (;;) {
+        ch = getch();
+        if (ch == '0' || ch == 27) {
+            return 0;
+        }
+        if (ch >= '1' && ch <= '4') {
+            return ch - '0';
+        }
     }
 }

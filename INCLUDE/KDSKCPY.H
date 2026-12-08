@@ -1,37 +1,65 @@
-#pragma pack(1)
+#ifndef KDSKCPY_H
+#define KDSKCPY_H
 
-// Disk Geometry Definitions
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <dos.h>
+#include <i86.h>
+#include <bios.h>
+#include <conio.h>
+
+typedef unsigned char  u8;
+typedef unsigned short u16;
+typedef unsigned long  u32;
+
 typedef struct {
-    unsigned short cylinders;
-    unsigned char heads;
-    unsigned char sectors_per_track;
-    unsigned short sector_size;
+    const char *name;
+    u16 cylinders;
+    u16 heads;
+    u16 sectors;
+    u32 total_bytes;
 } GEOMETRY;
 
-// MK86 Header Structure
+#pragma pack(push, 1)
 typedef struct {
-    char magic[4];          // "MK86"
-    unsigned int version;
-    GEOMETRY geometry;
-    unsigned int crc32;
-    char label[16];         // 16-byte label
+    char magic[4];      /* "MK86" */
+    u16  version;       /* 0x0100 */
+    u8   media_type;
+    u8   cylinders;
+    u8   heads;
+    u8   sectors;
+    u16  sector_size;   /* 512 */
+    u32  data_crc32;
+    char label[12];
+    u8   reserved[4];
 } MK86_HEADER;
+#pragma pack(pop)
 
-// Function Prototypes
-void xms_init(void);
-void xms_reserve(unsigned long start, unsigned long length);
-void xms_copy(unsigned long src, unsigned long dst, unsigned long length);
+/* XMS.C */
+int  XMS_Init(void);
+u16  XMS_Alloc(u16 kb);
+void XMS_Free(u16 handle);
+int  XMS_CopyToXMS(u16 handle, u32 offset, const void far *src, u32 len);
+int  XMS_CopyFromXMS(void far *dst, u16 handle, u32 offset, u32 len);
 
-int diskio_read(unsigned long drive, unsigned long sector, unsigned long count, void *buffer);
-int diskio_write(unsigned long drive, unsigned long sector, unsigned long count, const void *buffer);
-int diskio_retry(unsigned long drive, unsigned long sector, unsigned long count, void *buffer);
+/* DISKIO.C */
+int  Disk_ReadTrack(u8 drive, u8 cyl, u8 head, u8 sectors, void far *buf);
+int  Disk_WriteTrack(u8 drive, u8 cyl, u8 head, u8 sectors, const void far *buf);
+int  Disk_VerifyTrack(u8 drive, u8 cyl, u8 head, u8 sectors);
+void Disk_SetDMF(int enable);
 
-int imgfmt_load(const char *filename, void **buffer);
-int imgfmt_save(const char *filename, const void *buffer, unsigned long size);
+/* IMGFMT.C */
+const GEOMETRY *Img_DetectBySize(u32 size);
+int  Img_SaveMK86(const char *filename, u16 xms_handle, const GEOMETRY *geo, const char *label);
+int  Img_LoadMK86(const char *filename, u16 xms_handle, GEOMETRY *geo);
+int  Img_SaveRaw(const char *filename, u16 xms_handle, const GEOMETRY *geo);
+int  Img_LoadRaw(const char *filename, u16 xms_handle, GEOMETRY *geo);
 
-void ui_init(void);
-void ui_main(void);
-void ui_display_status(const char *message);
-void ui_error(const char *message);
+/* UI.C */
+void UI_InitVGA(void);
+void UI_DrawFrame(const char *status);
+void UI_UpdateTrack(u8 cyl, u8 head, char state);
+int  UI_MainMenu(void);
 
-#pragma pack()
+#endif
