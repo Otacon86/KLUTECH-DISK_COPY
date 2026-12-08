@@ -1,0 +1,11 @@
+OBJ/
+BIN/
+*.exe
+*.obj
+*.err
+*.map
+*.lnk
+*.bak
+*.mk86
+*.img
+*.ima

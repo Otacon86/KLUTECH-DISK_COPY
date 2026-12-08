@@ -1,0 +1,7 @@
+# Projektregeln: Reines 16-Bit MS-DOS Projekt
+- Zielplattform: Ausschließlich MS-DOS 6.00 (16-Bit Real Mode). Kein Windows-, Win32- oder POSIX-Code.
+- Compiler: Open Watcom V2 (C89, 16-Bit Target `-bt=dos`, Large Memory Model `-ml`).
+- Dateinamen: Strikt 8.3-Format einhalten (maximal 8 Zeichen Name + 3 Zeichen Endung, Großbuchstaben).
+- Speicher & Datentypen: Beachte, dass `int` 16 Bit (2 Bytes, -32768 bis 32767) groß ist. Nutze `long` oder `unsigned long` für Dateigrößen und Zähler.
+- Halte Dateien modular und kompakt (unter 300 Zeilen pro C-Datei).
+- Das Terminal läuft unter Windows PowerShell (nicht DOS/CMD). Verwende NIEMALS `md` oder `mkdir` mit Leerzeichen, sondern erstelle Dateien direkt über `write_to_file` (Unterordner werden dabei automatisch angelegt).
