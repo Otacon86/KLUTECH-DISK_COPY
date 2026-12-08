@@ -29,9 +29,9 @@ static void VGA_Clear(u8 attr)
 void UI_InitVGA(void)
 {
     union REGS r;
-    r.x.ax = 0x0003; /* 80x25 Textmodus */
+    r.x.ax = 0x0003;
     int86(0x10, &r, &r);
-    VGA_Clear(0x17); /* Klassisches Blau mit hellgrauer Schrift */
+    VGA_Clear(0x17);
 }
 
 void UI_DrawFrame(const char *status)
@@ -46,21 +46,20 @@ void UI_DrawFrame(const char *status)
     for (i = 0; i < 80; i++) {
         VGA_PutChar(i, 0, ' ', 0x70);
     }
-    VGA_PutStr(2, 0, "KLUTECH DISK COPY v1.0 (KDSKCPY) - (c) 2026 Otacon86 [XMS/VGACOPY]", 0x70);
+    VGA_PutStr(2, 0, "KLUTECH DISK COPY v0.2612 (KDSKCPY) - (c) 2026 Otacon86 [XMS]", 0x70);
 
-    /* Rahmen & Spur-Matrix (Tracks 0..79) */
-    VGA_PutStr(2, 2, "Spur-Matrix (Tracks 00-79):", 0x1E);
-    VGA_PutStr(2, 4, "0        10        20        30        40        50        60        70      79", 0x1B);
+    /* Prozent-Leiste (0% bis 100% exakt ueber 80 Spalten verteilt) */
+    VGA_PutStr(0, 2, "Fortschritt:   0%  (Spur 00/80)", 0x1E);
+    VGA_PutStr(0, 4, "0%     10%     20%     30%     40%     50%     60%     70%     80%     90%  100%", 0x1B);
 
-    VGA_PutStr(0, 5, "H0", 0x1F);
-    VGA_PutStr(0, 6, "H1", 0x1F);
     for (t = 0; t < 80; t++) {
         VGA_PutChar(t, 5, '.', 0x17);
         VGA_PutChar(t, 6, '.', 0x17);
     }
+    VGA_PutStr(0, 7, "Zeile 1 = Seite 0 (Head 0)   |   Zeile 2 = Seite 1 (Head 1)", 0x13);
 
     /* Legende */
-    VGA_PutStr(2, 8, "Legende:  R = Gelesen   W = Geschrieben   V = Verify OK   ! = Sektorfehler", 0x17);
+    VGA_PutStr(0, 9, "Legende:  R = Gelesen   W = Geschrieben   V = Verify OK   ! = Sektorfehler", 0x17);
 
     /* Statuszeile */
     for (i = 0; i < 80; i++) {
@@ -73,37 +72,44 @@ void UI_DrawFrame(const char *status)
 void UI_UpdateTrack(u8 cyl, u8 head, char state)
 {
     u8 attr;
+    int pct;
+    char pbuf[40];
 
     if (cyl >= 80 || head >= 2) {
         return;
     }
 
     if (state == 'R') {
-        attr = 0x1A; /* Hellgruen auf Blau */
+        attr = 0x1A;
     } else if (state == 'W') {
-        attr = 0x1B; /* Hellcyan auf Blau */
+        attr = 0x1B;
     } else if (state == 'V') {
-        attr = 0x1F; /* Weiss auf Blau */
+        attr = 0x1F;
     } else if (state == '!') {
-        attr = 0x4F; /* Weiss auf Rot */
+        attr = 0x4F;
     } else {
         attr = 0x17;
     }
 
     VGA_PutChar((int)cyl, 5 + (int)head, state, attr);
+
+    /* Prozent-Anzeige oben live mitzaehlen (160 Halb-Spuren = 100%) */
+    pct = (((int)cyl * 2 + (int)head + 1) * 100) / 160;
+    sprintf(pbuf, "Fortschritt: %3d%%  (Spur %02d/80)", pct, (int)cyl + 1);
+    VGA_PutStr(0, 2, pbuf, 0x1E);
 }
 
 int UI_MainMenu(void)
 {
     int ch;
 
-    VGA_PutStr(2, 11, "=== HAUPTMENUE ===", 0x1F);
-    VGA_PutStr(4, 13, "[1] Diskette A: ins XMS-RAM einlesen", 0x17);
-    VGA_PutStr(4, 14, "[2] XMS-Image auf Diskette A: schreiben (+ Verify)", 0x17);
-    VGA_PutStr(4, 15, "[3] XMS-Image als BACKUP.MK86 speichern", 0x17);
-    VGA_PutStr(4, 16, "[4] Image-Datei (.MK86 / .IMG / .IMA) ins XMS laden", 0x17);
-    VGA_PutStr(4, 17, "[0] Beenden", 0x17);
-    VGA_PutStr(2, 19, "Auswahl: ", 0x1E);
+    VGA_PutStr(2, 12, "=== HAUPTMENUE ===", 0x1F);
+    VGA_PutStr(4, 14, "[1] Diskette A: ins XMS-RAM einlesen", 0x17);
+    VGA_PutStr(4, 15, "[2] XMS-Image auf Diskette A: schreiben (+ Verify)", 0x17);
+    VGA_PutStr(4, 16, "[3] XMS-Image als BACKUP.MK86 speichern", 0x17);
+    VGA_PutStr(4, 17, "[4] Image-Datei (.MK86 / .IMG / .IMA) ins XMS laden", 0x17);
+    VGA_PutStr(4, 18, "[0] Beenden", 0x17);
+    VGA_PutStr(2, 20, "Auswahl: ", 0x1E);
 
     for (;;) {
         ch = getch();

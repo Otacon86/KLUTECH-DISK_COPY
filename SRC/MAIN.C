@@ -1,6 +1,5 @@
 #include "kdskcpy.h"
 
-/* Standard-Geometrien (360K bis 1.68M DMF) */
 static const GEOMETRY GEOMETRIES[] = {
     { "360 KB (5.25 DD)",  40, 2,  9,  368640UL },
     { "720 KB (3.5 DD)",   80, 2,  9,  737280UL },
@@ -9,13 +8,14 @@ static const GEOMETRY GEOMETRIES[] = {
     { "1.68 MB (DMF)",     80, 2, 21, 1720320UL }
 };
 
-/* DMA-sicheren Spur-Puffer allokieren (darf keine 64KB-Grenze kreuzen) */
+/* DMA-sicheren Spur-Puffer auf volle Segmentgrenze normalisieren */
 static u8 far *AllocDMABuffer(u16 size, u8 far **raw_ptr)
 {
     u8 far *p;
     u32 phys;
+    u16 seg;
 
-    p = (u8 far *)_fmalloc((size_t)size * 2U);
+    p = (u8 far *)_fmalloc((size_t)size * 2U + 16U);
     if (!p) {
         *raw_ptr = NULL;
         return NULL;
@@ -23,10 +23,11 @@ static u8 far *AllocDMABuffer(u16 size, u8 far **raw_ptr)
     *raw_ptr = p;
 
     phys = ((u32)FP_SEG(p) << 4) + (u32)FP_OFF(p);
-    if (((phys & 0xFFFFUL) + (u32)size) > 0x10000UL) {
-        p = (u8 far *)MK_FP(FP_SEG(p) + ((size + 15U) >> 4), FP_OFF(p));
+    seg = (u16)((phys + 15UL) >> 4);
+    if (((((u32)seg << 4) & 0xFFFFUL) + (u32)size) > 0x10000UL) {
+        seg += ((size + 15U) >> 4);
     }
-    return p;
+    return (u8 far *)MK_FP(seg, 0x0000);
 }
 
 static int ReadDiskToXMS(u8 drive, u16 xms_handle, const GEOMETRY *geo, u8 far *track_buf)
@@ -34,6 +35,7 @@ static int ReadDiskToXMS(u8 drive, u16 xms_handle, const GEOMETRY *geo, u8 far *
     u16 cyl, head;
     u16 track_bytes;
     u32 offset;
+    int err;
 
     track_bytes = geo->sectors * 512U;
     offset = 0UL;
@@ -41,9 +43,10 @@ static int ReadDiskToXMS(u8 drive, u16 xms_handle, const GEOMETRY *geo, u8 far *
 
     for (cyl = 0; cyl < geo->cylinders; cyl++) {
         for (head = 0; head < geo->heads; head++) {
-            if (Disk_ReadTrack(drive, (u8)cyl, (u8)head, (u8)geo->sectors, track_buf) != 0) {
+            err = Disk_ReadTrack(drive, (u8)cyl, (u8)head, (u8)geo->sectors, track_buf);
+            if (err != 0) {
                 UI_UpdateTrack((u8)cyl, (u8)head, '!');
-                return -1;
+                return err;
             }
             if (XMS_CopyToXMS(xms_handle, offset, track_buf, (u32)track_bytes) != 0) {
                 return -2;
@@ -60,6 +63,7 @@ static int WriteXMSToDisk(u8 drive, u16 xms_handle, const GEOMETRY *geo, u8 far 
     u16 cyl, head;
     u16 track_bytes;
     u32 offset;
+    int err;
 
     track_bytes = geo->sectors * 512U;
     offset = 0UL;
@@ -70,16 +74,18 @@ static int WriteXMSToDisk(u8 drive, u16 xms_handle, const GEOMETRY *geo, u8 far 
             if (XMS_CopyFromXMS(track_buf, xms_handle, offset, (u32)track_bytes) != 0) {
                 return -2;
             }
-            if (Disk_WriteTrack(drive, (u8)cyl, (u8)head, (u8)geo->sectors, track_buf) != 0) {
+            err = Disk_WriteTrack(drive, (u8)cyl, (u8)head, (u8)geo->sectors, track_buf);
+            if (err != 0) {
                 UI_UpdateTrack((u8)cyl, (u8)head, '!');
-                return -1;
+                return err;
             }
             UI_UpdateTrack((u8)cyl, (u8)head, 'W');
 
             if (verify) {
-                if (Disk_VerifyTrack(drive, (u8)cyl, (u8)head, (u8)geo->sectors) != 0) {
+                err = Disk_VerifyTrack(drive, (u8)cyl, (u8)head, (u8)geo->sectors);
+                if (err != 0) {
                     UI_UpdateTrack((u8)cyl, (u8)head, '!');
-                    return -3;
+                    return err;
                 }
                 UI_UpdateTrack((u8)cyl, (u8)head, 'V');
             }
@@ -97,18 +103,21 @@ int main(void)
     GEOMETRY cur_geo;
     int choice;
     int has_image;
+    int res;
     char fname[64];
+    char status[80];
 
     xms_handle = 0;
     has_image = 0;
-    cur_geo = GEOMETRIES[3]; /* Standard: 1.44 MB */
+    cur_geo = GEOMETRIES[3];
+    strcpy(status, "Bereit (XMS aktiv)");
 
     if (!XMS_Init()) {
         printf("FEHLER: Kein XMS-Treiber (HIMEM.SYS) gefunden!\n");
         return 1;
     }
 
-    xms_handle = XMS_Alloc(1728); /* Platz bis 1.68 MB DMF */
+    xms_handle = XMS_Alloc(1728);
     if (!xms_handle) {
         printf("FEHLER: Nicht genug XMS-Speicher frei (min. 1.7 MB)!\n");
         return 1;
@@ -124,33 +133,58 @@ int main(void)
     UI_InitVGA();
 
     for (;;) {
-        UI_DrawFrame(has_image ? "Image im XMS bereit" : "Kein Image im Speicher");
+        UI_DrawFrame(status);
         choice = UI_MainMenu();
 
         if (choice == 0) {
             break;
         } else if (choice == 1) {
-            /* Diskette A: ins XMS lesen */
             cur_geo = GEOMETRIES[3];
             UI_DrawFrame("Lese Diskette A: ins XMS...");
-            if (ReadDiskToXMS(0, xms_handle, &cur_geo, track_buf) == 0) {
+            res = ReadDiskToXMS(0, xms_handle, &cur_geo, track_buf);
+            if (res == 0) {
                 has_image = 1;
+                strcpy(status, "Diskette A: erfolgreich ins XMS geladen!");
+            } else {
+                sprintf(status, "Lesefehler auf A: (BIOS Code 0x%02X) - Taste druecken...", res);
+                UI_DrawFrame(status);
+                getch();
             }
-        } else if (choice == 2 && has_image) {
-            /* XMS auf Diskette A: schreiben + Verify */
-            UI_DrawFrame("Schreibe auf Diskette A:...");
-            WriteXMSToDisk(0, xms_handle, &cur_geo, track_buf, 1);
-        } else if (choice == 3 && has_image) {
-            /* Als BACKUP.MK86 speichern */
-            UI_DrawFrame("Speichere BACKUP.MK86...");
-            Img_SaveMK86("BACKUP.MK86", xms_handle, &cur_geo, "KLUTECH");
+        } else if (choice == 2) {
+            if (!has_image) {
+                strcpy(status, "Bitte zuerst Diskette einlesen [1] oder Image laden [4]!");
+            } else {
+                UI_DrawFrame("Schreibe auf Diskette A:...");
+                res = WriteXMSToDisk(0, xms_handle, &cur_geo, track_buf, 1);
+                if (res == 0) {
+                    strcpy(status, "Diskette A: erfolgreich geschrieben und geprueft!");
+                } else {
+                    sprintf(status, "Schreibfehler auf A: (BIOS Code 0x%02X) - Taste druecken...", res);
+                    UI_DrawFrame(status);
+                    getch();
+                }
+            }
+        } else if (choice == 3) {
+            if (!has_image) {
+                strcpy(status, "Kein Image im XMS zum Speichern vorhanden!");
+            } else {
+                UI_DrawFrame("Speichere BACKUP.MK86...");
+                res = Img_SaveMK86("BACKUP.MK86", xms_handle, &cur_geo, "KLUTECH");
+                if (res == 0) {
+                    strcpy(status, "Gespeichert als BACKUP.MK86 (inkl. Bootsektor & CRC32)!");
+                } else {
+                    sprintf(status, "Fehler beim Speichern von BACKUP.MK86 (Code %d)", res);
+                }
+            }
         } else if (choice == 4) {
-            /* Datei (.MK86 / .IMG / .IMA) laden */
             printf("\nDateiname (z.B. BACKUP.MK86 oder DISK.IMG): ");
             if (scanf("%63s", fname) == 1) {
                 if (Img_LoadMK86(fname, xms_handle, &cur_geo) == 0 ||
                     Img_LoadRaw(fname, xms_handle, &cur_geo) == 0) {
                     has_image = 1;
+                    sprintf(status, "Geladen: %s (%s)", fname, cur_geo.name);
+                } else {
+                    sprintf(status, "Fehler: %s nicht gefunden oder ungueltiges Format!", fname);
                 }
             }
         }
