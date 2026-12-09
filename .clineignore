@@ -4,10 +4,15 @@
 *.map
 *.lnk
 *.mk86
+*.m86
 *.img
 *.ima
+*.zip
 bin/
 BIN/
 obj/
 OBJ/
 build/
+release/
+RELEASE/
+Releases/
