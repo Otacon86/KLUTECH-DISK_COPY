@@ -281,5 +281,6 @@ int main(void)
 
     _ffree(raw_buf);
     XMS_Free(xms_handle);
+    UI_ExitVGA();
     return 0;
 }

@@ -59,6 +59,7 @@ int  Img_LoadRaw(const char *filename, u16 xms_handle, GEOMETRY *geo);
 
 /* UI.C */
 void UI_InitVGA(void);
+void UI_ExitVGA(void);
 void UI_DrawFrame(const char *status);
 void UI_UpdateTrack(u8 cyl, u8 head, char state);
 int  UI_MainMenu(u8 drive);

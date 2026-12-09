@@ -54,6 +54,16 @@ void UI_InitVGA(void)
     VGA_SetCursorShape(0);
 }
 
+void UI_ExitVGA(void)
+{
+    union REGS r;
+    r.x.ax = 0x0003;
+    int86(0x10, &r, &r);
+    VGA_Clear(0x07);
+    VGA_SetCursorPos(0, 0);
+    VGA_SetCursorShape(1);
+}
+
 void UI_DrawFrame(const char *status)
 {
     int i;
@@ -70,7 +80,7 @@ void UI_DrawFrame(const char *status)
 
     /* Prozent-Leiste (0% bis 100% exakt ueber 80 Spalten verteilt) */
     VGA_PutStr(0, 2, "Fortschritt:   0%  (Spur 00/80)", 0x1E);
-    VGA_PutStr(0, 4, "0%     10%     20%     30%     40%     50%     60%     70%     80%     90%  100%", 0x1B);
+    VGA_PutStr(0, 4, "0%    10%     20%     30%     40%     50%     60%     70%     80%     90%   100%", 0x1B);
 
     for (t = 0; t < 80; t++) {
         VGA_PutChar(t, 5, '.', 0x17);
