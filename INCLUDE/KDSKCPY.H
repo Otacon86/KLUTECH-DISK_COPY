@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <malloc.h>
 #include <dos.h>
 #include <i86.h>
 #include <bios.h>
@@ -60,6 +61,6 @@ int  Img_LoadRaw(const char *filename, u16 xms_handle, GEOMETRY *geo);
 void UI_InitVGA(void);
 void UI_DrawFrame(const char *status);
 void UI_UpdateTrack(u8 cyl, u8 head, char state);
-int  UI_MainMenu(void);
+int  UI_MainMenu(u8 drive);
 
 #endif

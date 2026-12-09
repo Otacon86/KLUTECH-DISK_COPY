@@ -99,25 +99,39 @@ void UI_UpdateTrack(u8 cyl, u8 head, char state)
     VGA_PutStr(0, 2, pbuf, 0x1E);
 }
 
-int UI_MainMenu(void)
+int UI_MainMenu(u8 drive)
 {
     int ch;
+    char dch;
+    char buf[80];
+
+    dch = (char)('A' + drive);
 
     VGA_PutStr(2, 12, "=== HAUPTMENUE ===", 0x1F);
-    VGA_PutStr(4, 14, "[1] Diskette A: ins XMS-RAM einlesen", 0x17);
-    VGA_PutStr(4, 15, "[2] XMS-Image auf Diskette A: schreiben (+ Verify)", 0x17);
-    VGA_PutStr(4, 16, "[3] XMS-Image als BACKUP.MK86 speichern", 0x17);
-    VGA_PutStr(4, 17, "[4] Image-Datei (.MK86 / .IMG / .IMA) ins XMS laden", 0x17);
-    VGA_PutStr(4, 18, "[0] Beenden", 0x17);
-    VGA_PutStr(2, 20, "Auswahl: ", 0x1E);
+    sprintf(buf, "[1] Diskette %c: ins XMS-RAM einlesen", dch);
+    VGA_PutStr(4, 14, buf, 0x17);
+    sprintf(buf, "[2] XMS-Image auf Diskette %c: schreiben (+ Verify)", dch);
+    VGA_PutStr(4, 15, buf, 0x17);
+    VGA_PutStr(4, 16, "[3] XMS-Image als BACKUP.M86 speichern", 0x17);
+    VGA_PutStr(4, 17, "[4] Image-Datei (.M86 / .IMG / .IMA) ins XMS laden", 0x17);
+    sprintf(buf, "[5] Laufwerk wechseln (Aktuell: %c:)", dch);
+    VGA_PutStr(4, 18, buf, 0x1E);
+    VGA_PutStr(4, 19, "[0] Beenden", 0x17);
+    VGA_PutStr(2, 21, "Auswahl: ", 0x1E);
 
     for (;;) {
         ch = getch();
         if (ch == '0' || ch == 27) {
             return 0;
         }
-        if (ch >= '1' && ch <= '4') {
+        if (ch >= '1' && ch <= '5') {
             return ch - '0';
+        }
+        if (ch == 'a' || ch == 'A') {
+            return 10;
+        }
+        if (ch == 'b' || ch == 'B') {
+            return 11;
         }
     }
 }

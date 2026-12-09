@@ -104,25 +104,27 @@ int main(void)
     int choice;
     int has_image;
     int res;
+    u8 cur_drive;
     char fname[64];
     char status[80];
 
     xms_handle = 0;
     has_image = 0;
+    cur_drive = 0;
     cur_geo = GEOMETRIES[3];
-    strcpy(status, "Bereit (XMS aktiv)");
+    strcpy(status, "Bereit (XMS aktiv, Laufwerk A:)");
 
     if (!XMS_Init()) {
         printf("FEHLER: Kein XMS-Treiber (HIMEM.SYS) gefunden!\n");
         return 1;
     }
 
-    xms_handle = XMS_Alloc(1728);
+    xms_handle = XMS_Alloc(2048);
     if (!xms_handle) {
-        printf("FEHLER: Nicht genug XMS-Speicher frei (min. 1.7 MB)!\n");
+        printf("FEHLER: Nicht genug XMS-Speicher frei (min. 2.0 MB)!\n");
         return 1;
     }
-
+    
     track_buf = AllocDMABuffer(21U * 512U, &raw_buf);
     if (!track_buf) {
         XMS_Free(xms_handle);
@@ -134,19 +136,20 @@ int main(void)
 
     for (;;) {
         UI_DrawFrame(status);
-        choice = UI_MainMenu();
+        choice = UI_MainMenu(cur_drive);
 
         if (choice == 0) {
             break;
         } else if (choice == 1) {
             cur_geo = GEOMETRIES[3];
-            UI_DrawFrame("Lese Diskette A: ins XMS...");
-            res = ReadDiskToXMS(0, xms_handle, &cur_geo, track_buf);
+            sprintf(status, "Lese Diskette %c: ins XMS...", (char)('A' + cur_drive));
+            UI_DrawFrame(status);
+            res = ReadDiskToXMS(cur_drive, xms_handle, &cur_geo, track_buf);
             if (res == 0) {
                 has_image = 1;
-                strcpy(status, "Diskette A: erfolgreich ins XMS geladen!");
+                sprintf(status, "Diskette %c: erfolgreich ins XMS geladen!", (char)('A' + cur_drive));
             } else {
-                sprintf(status, "Lesefehler auf A: (BIOS Code 0x%02X) - Taste druecken...", res);
+                sprintf(status, "Lesefehler auf %c: (BIOS Code 0x%02X) - Taste druecken...", (char)('A' + cur_drive), res);
                 UI_DrawFrame(status);
                 getch();
             }
@@ -154,12 +157,13 @@ int main(void)
             if (!has_image) {
                 strcpy(status, "Bitte zuerst Diskette einlesen [1] oder Image laden [4]!");
             } else {
-                UI_DrawFrame("Schreibe auf Diskette A:...");
-                res = WriteXMSToDisk(0, xms_handle, &cur_geo, track_buf, 1);
+                sprintf(status, "Schreibe auf Diskette %c:...", (char)('A' + cur_drive));
+                UI_DrawFrame(status);
+                res = WriteXMSToDisk(cur_drive, xms_handle, &cur_geo, track_buf, 1);
                 if (res == 0) {
-                    strcpy(status, "Diskette A: erfolgreich geschrieben und geprueft!");
+                    sprintf(status, "Diskette %c: erfolgreich geschrieben und geprueft!", (char)('A' + cur_drive));
                 } else {
-                    sprintf(status, "Schreibfehler auf A: (BIOS Code 0x%02X) - Taste druecken...", res);
+                    sprintf(status, "Schreibfehler auf %c: (BIOS Code 0x%02X) - Taste druecken...", (char)('A' + cur_drive), res);
                     UI_DrawFrame(status);
                     getch();
                 }
@@ -168,16 +172,16 @@ int main(void)
             if (!has_image) {
                 strcpy(status, "Kein Image im XMS zum Speichern vorhanden!");
             } else {
-                UI_DrawFrame("Speichere BACKUP.MK86...");
-                res = Img_SaveMK86("BACKUP.MK86", xms_handle, &cur_geo, "KLUTECH");
+                UI_DrawFrame("Speichere BACKUP.M86...");
+                res = Img_SaveMK86("BACKUP.M86", xms_handle, &cur_geo, "KLUTECH");
                 if (res == 0) {
-                    strcpy(status, "Gespeichert als BACKUP.MK86 (inkl. Bootsektor & CRC32)!");
+                    strcpy(status, "Gespeichert als BACKUP.M86 (inkl. Bootsektor & CRC32)!");
                 } else {
-                    sprintf(status, "Fehler beim Speichern von BACKUP.MK86 (Code %d)", res);
+                    sprintf(status, "Fehler beim Speichern von BACKUP.M86 (Code %d)", res);
                 }
             }
         } else if (choice == 4) {
-            printf("\nDateiname (z.B. BACKUP.MK86 oder DISK.IMG): ");
+            printf("\nDateiname (z.B. BACKUP.M86 oder DISK.IMG): ");
             if (scanf("%63s", fname) == 1) {
                 if (Img_LoadMK86(fname, xms_handle, &cur_geo) == 0 ||
                     Img_LoadRaw(fname, xms_handle, &cur_geo) == 0) {
@@ -187,6 +191,15 @@ int main(void)
                     sprintf(status, "Fehler: %s nicht gefunden oder ungueltiges Format!", fname);
                 }
             }
+        } else if (choice == 5) {
+            cur_drive = (cur_drive == 0) ? 1 : 0;
+            sprintf(status, "Laufwerk %c: ausgewaehlt.", (char)('A' + cur_drive));
+        } else if (choice == 10) {
+            cur_drive = 0;
+            strcpy(status, "Laufwerk A: ausgewaehlt.");
+        } else if (choice == 11) {
+            cur_drive = 1;
+            strcpy(status, "Laufwerk B: ausgewaehlt.");
         }
     }
 

@@ -36,13 +36,42 @@ void Disk_SetDMF(int enable)
     }
 }
 
-static int Disk_BIOSOp(u8 func, u8 drive, u8 cyl, u8 head, u8 sectors, void far *buf)
+static int Disk_SingleSector(u8 func, u8 drive, u8 cyl, u8 head, u8 sec, void far *buf)
 {
     union REGS r;
     struct SREGS sr;
     int retry;
 
     for (retry = 0; retry < 3; retry++) {
+        segread(&sr);
+        r.h.ah = func;
+        r.h.al = 1;
+        r.h.ch = cyl;
+        r.h.cl = sec;
+        r.h.dh = head;
+        r.h.dl = drive;
+        sr.es  = FP_SEG(buf);
+        r.x.bx = FP_OFF(buf);
+
+        int86x(0x13, &r, &r, &sr);
+        if (r.h.ah == 0x00) {
+            return 0;
+        }
+        Disk_Reset(drive);
+    }
+    return (int)r.h.ah;
+}
+
+static int Disk_BIOSOp(u8 func, u8 drive, u8 cyl, u8 head, u8 sectors, void far *buf)
+{
+    union REGS r;
+    struct SREGS sr;
+    int retry;
+    u8 s;
+    u8 far *p;
+
+    /* 1. Versuch: komplette Spur auf einmal */
+    for (retry = 0; retry < 2; retry++) {
         segread(&sr);
         r.h.ah = func;
         r.h.al = sectors;
@@ -59,7 +88,20 @@ static int Disk_BIOSOp(u8 func, u8 drive, u8 cyl, u8 head, u8 sectors, void far 
         }
         Disk_Reset(drive);
     }
-    return (int)r.h.ah;
+
+    /* 2. Fallback: Sektor fuer Sektor (ideal fuer DOSBox / 86Box / schwache Disketten) */
+    p = (u8 far *)buf;
+    for (s = 1; s <= sectors; s++) {
+        int err;
+        err = Disk_SingleSector(func, drive, cyl, head, s, p);
+        if (err != 0) {
+            return err;
+        }
+        if (p) {
+            p += 512;
+        }
+    }
+    return 0;
 }
 
 int Disk_ReadTrack(u8 drive, u8 cyl, u8 head, u8 sectors, void far *buf)

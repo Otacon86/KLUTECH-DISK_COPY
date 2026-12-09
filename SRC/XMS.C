@@ -20,26 +20,43 @@ static u16 XMS_Call(u8 func, u16 dx_val, void far *ds_si_ptr, u16 *out_dx)
     u16 res_dx;
     u16 seg_ds;
     u16 off_si;
-    void (far *fn)(void);
+    u16 entry_seg;
+    u16 entry_off;
 
-    fn = xms_entry;
     res_ax = (u16)func << 8;
     res_dx = dx_val;
     seg_ds = ds_si_ptr ? FP_SEG(ds_si_ptr) : 0;
     off_si = ds_si_ptr ? FP_OFF(ds_si_ptr) : 0;
+    entry_seg = FP_SEG(xms_entry);
+    entry_off = FP_OFF(xms_entry);
 
     _asm {
         push ds
+        push di
+        push si
+        push bp
+
         mov ax, res_ax
         mov dx, res_dx
         mov si, off_si
         mov bx, seg_ds
+
+        push entry_seg
+        push entry_off
+        mov bp, sp
+
         cmp bx, 0
         je  no_ds
         mov ds, bx
     no_ds:
-        call dword ptr fn
+        call dword ptr ss:[bp]
+
+        add sp, 4
+        pop bp
+        pop si
+        pop di
         pop ds
+
         mov res_ax, ax
         mov res_dx, dx
     }
