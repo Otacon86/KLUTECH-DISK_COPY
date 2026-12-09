@@ -62,5 +62,10 @@ void UI_InitVGA(void);
 void UI_DrawFrame(const char *status);
 void UI_UpdateTrack(u8 cyl, u8 head, char state);
 int  UI_MainMenu(u8 drive);
+void UI_InputDialog(const char *title, const char *prompt, char *out_buf, int max_len);
+void UI_ShowProgressBox(const char *title, const char *filename, int percent);
 
 #endif
+
+
+

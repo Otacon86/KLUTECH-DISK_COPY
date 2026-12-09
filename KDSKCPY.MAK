@@ -1,6 +1,6 @@
 CC = wcc
 LINK = wlink
-CFLAGS = -bt=dos -ml -zq -ox -i=INCLUDE
+CFLAGS = -bt=dos -ml -3 -zq -ox -i=INCLUDE
 
 OBJS = OBJ\MAIN.OBJ OBJ\DISKIO.OBJ OBJ\XMS.OBJ OBJ\IMGFMT.OBJ OBJ\UI.OBJ
 

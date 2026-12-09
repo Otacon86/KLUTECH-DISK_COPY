@@ -95,6 +95,55 @@ static int WriteXMSToDisk(u8 drive, u16 xms_handle, const GEOMETRY *geo, u8 far 
     return 0;
 }
 
+static char ToUpperCh(char c)
+{
+    if (c >= 'a' && c <= 'z') {
+        return (char)(c - ('a' - 'A'));
+    }
+    return c;
+}
+
+static int EndsWithICase(const char *str, const char *suffix)
+{
+    size_t slen, xlen, i;
+
+    slen = strlen(str);
+    xlen = strlen(suffix);
+    if (slen < xlen) {
+        return 0;
+    }
+    for (i = 0; i < xlen; i++) {
+        if (ToUpperCh(str[slen - xlen + i]) != ToUpperCh(suffix[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void EnsureM86Extension(char *fname, int buf_size)
+{
+    int i, last_sep, has_dot, len;
+
+    len = (int)strlen(fname);
+    last_sep = -1;
+    has_dot = 0;
+
+    for (i = 0; i < len; i++) {
+        if (fname[i] == '\\' || fname[i] == '/' || fname[i] == ':') {
+            last_sep = i;
+        }
+    }
+    for (i = last_sep + 1; i < len; i++) {
+        if (fname[i] == '.') {
+            has_dot = 1;
+            break;
+        }
+    }
+    if (!has_dot && (len + 4) < buf_size) {
+        strcat(fname, ".M86");
+    }
+}
+
 int main(void)
 {
     u16 xms_handle;
@@ -106,6 +155,7 @@ int main(void)
     int res;
     u8 cur_drive;
     char fname[64];
+    char label[12];
     char status[80];
 
     xms_handle = 0;
@@ -172,17 +222,43 @@ int main(void)
             if (!has_image) {
                 strcpy(status, "Kein Image im XMS zum Speichern vorhanden!");
             } else {
-                UI_DrawFrame("Speichere BACKUP.M86...");
-                res = Img_SaveMK86("BACKUP.M86", xms_handle, &cur_geo, "KLUTECH");
-                if (res == 0) {
-                    strcpy(status, "Gespeichert als BACKUP.M86 (inkl. Bootsektor & CRC32)!");
+                fname[0] = '\0';
+                UI_InputDialog("Image speichern", "Pfad/Dateiname (ohne Endung = .M86):", fname, 59);
+                if (fname[0] == '\0') {
+                    strcpy(status, "Speichern abgebrochen.");
                 } else {
-                    sprintf(status, "Fehler beim Speichern von BACKUP.M86 (Code %d)", res);
+                    EnsureM86Extension(fname, (int)sizeof(fname));
+                    if (EndsWithICase(fname, ".IMG") || EndsWithICase(fname, ".IMA")) {
+                        sprintf(status, "Speichere Raw-Image %s...", fname);
+                        UI_DrawFrame(status);
+                        res = Img_SaveRaw(fname, xms_handle, &cur_geo);
+                        if (res == 0) {
+                            sprintf(status, "Gespeichert als %s (Raw-Image)!", fname);
+                        } else {
+                            sprintf(status, "Fehler beim Speichern von %s (Code %d)", fname, res);
+                        }
+                    } else {
+                        strcpy(label, "KLUTECH");
+                        UI_InputDialog("Disketten-Label", "Bezeichnung (max. 11 Zeichen):", label, 11);
+                        sprintf(status, "Speichere %s...", fname);
+                        UI_DrawFrame(status);
+                        res = Img_SaveMK86(fname, xms_handle, &cur_geo, label);
+                        if (res == 0) {
+                            sprintf(status, "Gespeichert als %s (MK86, CRC32)!", fname);
+                        } else {
+                            sprintf(status, "Fehler beim Speichern von %s (Code %d)", fname, res);
+                        }
+                    }
                 }
             }
         } else if (choice == 4) {
-            printf("\nDateiname (z.B. BACKUP.M86 oder DISK.IMG): ");
-            if (scanf("%63s", fname) == 1) {
+            fname[0] = '\0';
+            UI_InputDialog("Image laden", "Pfad/Dateiname (.M86 / .IMG / .IMA):", fname, 59);
+            if (fname[0] == '\0') {
+                strcpy(status, "Laden abgebrochen.");
+            } else {
+                sprintf(status, "Lade %s...", fname);
+                UI_DrawFrame(status);
                 if (Img_LoadMK86(fname, xms_handle, &cur_geo) == 0 ||
                     Img_LoadRaw(fname, xms_handle, &cur_geo) == 0) {
                     has_image = 1;
